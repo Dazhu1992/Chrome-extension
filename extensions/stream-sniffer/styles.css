@@ -5,12 +5,16 @@
   background: linear-gradient(#222,#111);
   color: #fff;
   border: 1px solid rgba(255,255,255,0.08);
-  padding: 6px 8px;
+  padding: 6px 6px;
   border-radius: 6px;
   cursor: pointer;
   font-weight: 700;
   font-size: 13px;
+  display:flex;
+  align-items:center;
+  justify-content:center;
 }
+.stream-sniffer-add-btn img{ display:block; width:18px; height:18px; }
 /* tooltip */
 .stream-sniffer-tooltip {
   margin-top: 6px;

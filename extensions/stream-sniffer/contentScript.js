@@ -1,4 +1,4 @@
-// 内容脚本：发现 <video> 和 <audio> 元素并为每个插入一个 + 按钮（增强版）
+// 内容脚本：发现 <video> 和 <audio> 元素并为每个插入一个 + 按钮（增强版，使用自定义图标）
 (function () {
   const BTN_CLASS = 'stream-sniffer-add-btn';
   const TOOLTIP_CLASS = 'stream-sniffer-tooltip';
@@ -15,8 +15,17 @@
 
     const btn = document.createElement('button');
     btn.className = BTN_CLASS;
-    btn.textContent = '{+}';
     btn.style.pointerEvents = 'auto';
+
+    // 使用扩展内的 SVG 图标
+    const img = document.createElement('img');
+    img.src = chrome.runtime.getURL('icons/icon.svg');
+    img.alt = '+';
+    img.style.width = '18px';
+    img.style.height = '18px';
+    img.style.display = 'block';
+    img.style.objectFit = 'contain';
+    btn.appendChild(img);
 
     const tip = document.createElement('div');
     tip.className = TOOLTIP_CLASS;
@@ -65,14 +74,15 @@
       };
       chrome.runtime.sendMessage({type: 'ADD_MEDIA', item}, (resp) => {
         if (resp && resp.ok) {
+          // 临时显示对勾，之后恢复图标
           btn.textContent = '✓';
-          setTimeout(()=> btn.textContent = '{+}', 1000);
+          setTimeout(()=>{ btn.innerHTML = ''; btn.appendChild(img); }, 1000);
         } else if (resp && resp.reason === 'duplicate') {
           btn.textContent = '已在列表';
-          setTimeout(()=> btn.textContent = '{+}', 1200);
+          setTimeout(()=>{ btn.innerHTML = ''; btn.appendChild(img); }, 1200);
         } else {
           btn.textContent = '错误';
-          setTimeout(()=> btn.textContent = '{+}', 1000);
+          setTimeout(()=>{ btn.innerHTML = ''; btn.appendChild(img); }, 1000);
         }
       });
     });
