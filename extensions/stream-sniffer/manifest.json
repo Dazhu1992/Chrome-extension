@@ -3,8 +3,18 @@
   "name": "Stream Sniffer & Player",
   "version": "0.2",
   "description": "嗅探网页视频/音频并添加到播放列表，在扩展新标签页中播放流媒体。新增播放模式、shuffle、导入导出、命名播放列表与拖拽排序。",
+  "icons": {
+    "16": "icons/icon-16.png",
+    "48": "icons/icon-48.png",
+    "128": "icons/icon-128.png"
+  },
   "action": {
-    "default_title": "打开播放器"
+    "default_title": "打开播放器",
+    "default_icon": {
+      "16": "icons/icon-16.png",
+      "48": "icons/icon-48.png",
+      "128": "icons/icon-128.png"
+    }
   },
   "background": {
     "service_worker": "background.js"
@@ -27,7 +37,7 @@
   ],
   "web_accessible_resources": [
     {
-      "resources": ["styles.css", "icons/*.png"],
+      "resources": ["styles.css", "icons/*.png", "icons/*.svg"],
       "matches": ["<all_urls>"]
     }
   ],
