@@ -1,0 +1,56 @@
+<!doctype html>
+<html>
+<head>
+  <meta charset="utf-8" />
+  <title>Stream Player</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <div id="app">
+    <div id="player-pane">
+      <div id="player-controls" class="controls-row">
+        <label>当前: <span id="currentTitle">（空）</span></label>
+        <div style="flex:1"></div>
+        <label class="small">Loop:
+          <select id="loopMode" class="small">
+            <option value="none">无</option>
+            <option value="all">全部循环</option>
+            <option value="one">单曲循环</option>
+          </select>
+        </label>
+        <button id="shuffleBtn" class="small">Shuffle: 关</button>
+      </div>
+
+      <div id="media-container" style="flex:1; display:flex; align-items:center; justify-content:center;">
+        <video id="mediaElement" controls style="max-width:100%; max-height:80vh; background:black;"></video>
+      </div>
+
+      <div id="player-actions" class="controls-row">
+        <button id="prevBtn" class="small">上一曲</button>
+        <button id="nextBtn" class="small">下一曲</button>
+        <button id="clearBtn" class="small">清空列表</button>
+
+        <div style="flex:1"></div>
+
+        <input id="importFile" class="file-input" type="file" accept="application/json" />
+        <button id="importBtn" class="small">导入 JSON</button>
+        <button id="exportBtn" class="small">导出 JSON</button>
+
+        <input id="playlistNameInput" placeholder="播放列表名称" style="padding:6px;border-radius:6px;border:1px solid #ccc" />
+        <button id="saveNamedBtn" class="small">保存</button>
+        <select id="namedSelect" class="small"></select>
+        <button id="loadNamedBtn" class="small">载入</button>
+        <button id="deleteNamedBtn" class="small">删除</button>
+      </div>
+    </div>
+
+    <div id="playlist-pane">
+      <h3>播放列表（可拖拽排序）</h3>
+      <div id="playlist"></div>
+    </div>
+  </div>
+
+  <script src="hls.min.js"></script>
+  <script src="player.js"></script>
+</body>
+</html>
