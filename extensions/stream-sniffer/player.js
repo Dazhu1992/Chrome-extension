@@ -32,7 +32,8 @@ function renderPlaylist() {
 
     const meta = document.createElement('div');
     meta.className = 'meta';
-    meta.innerHTML = `<div><strong>${escapeHtml(item.title || item.src || '(未知)')}</strong></div>\n                      <div style="font-size:12px;color:#666">${escapeHtml(item.pageUrl || '')}</div>`;
+    meta.innerHTML = `<div><strong>${escapeHtml(item.title || item.src || '(未知)')}</strong></div>
+                      <div style="font-size:12px;color:#666">${escapeHtml(item.pageUrl || '')}</div>`;
 
     const actions = document.createElement('div');
 
@@ -112,7 +113,7 @@ function playIndex(idx) {
     mediaEl.play().catch(()=>{});
   } else {
     mediaEl.removeAttribute('src');
-    alert('该媒体项没有可直接播放的 URL（可能使用 MSE/动态流）。请在源页面播放或使用开发者工具获取实际媒体 URL。\\n来源页面：' + item.pageUrl);
+    alert('该媒体项没有可直接播放的 URL（可能使用 MSE/动态流）。请在源页面播放或使用开发者工具获取实际媒体 URL。\n来源页面：' + item.pageUrl);
   }
 }
 
@@ -300,3 +301,75 @@ function escapeHtml(s) {
   if (!s) return '';
   return s.replace(/[&<>"']/g, (m) => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":"&#39;"}[m]));
 }
+
+// --- BEGIN: UI bindings merged from player.ui.bindings.js ---
+(function(){
+  // Minimal UI bindings for the new player layout
+  if(!mediaEl) return;
+
+  const bigPlay = document.getElementById('bigPlay');
+  const playToggle = document.getElementById('playToggle');
+  const progress = document.getElementById('progress');
+  const timeLeft = document.getElementById('time-left');
+  const timeRight = document.getElementById('time-right');
+  const volume = document.getElementById('volume');
+  const rewindBtn = document.getElementById('rewindBtn');
+  const forwardBtn = document.getElementById('forwardBtn');
+  const fullscreenBtn = document.getElementById('fullscreenBtn');
+
+  let dragging = false;
+
+  function fmt(t){ if(!isFinite(t)) return '00:00'; t = Math.floor(t); const m = Math.floor(t/60); const s = t%60; return `${m<10?'0'+m:m}:${s<10?'0'+s:s}`; }
+
+  function updateTimeUI(){
+    if(!dragging){
+      progress.max = isFinite(mediaEl.duration)?mediaEl.duration:0;
+      progress.value = isFinite(mediaEl.currentTime)?mediaEl.currentTime:0;
+      if(timeLeft) timeLeft.textContent = fmt(mediaEl.currentTime || 0);
+      if(timeRight) timeRight.textContent = isFinite(mediaEl.duration) ? fmt(mediaEl.duration) : '00:00';
+    }
+    if(playToggle) playToggle.textContent = mediaEl.paused ? '▶' : '⏸';
+  }
+
+  function togglePlay(){
+    if(mediaEl.src === '' || mediaEl.readyState === 0){
+      mediaEl.play().catch(()=>{});
+    } else {
+      mediaEl.paused ? mediaEl.play().catch(()=>{}) : mediaEl.pause();
+    }
+    updateTimeUI();
+  }
+
+  bigPlay?.addEventListener('click', togglePlay);
+  playToggle?.addEventListener('click', togglePlay);
+
+  mediaEl.addEventListener('play', updateTimeUI);
+  mediaEl.addEventListener('pause', updateTimeUI);
+  mediaEl.addEventListener('timeupdate', updateTimeUI);
+  mediaEl.addEventListener('loadedmetadata', updateTimeUI);
+
+  progress?.addEventListener('input', ()=>{ dragging = true; if(timeLeft) timeLeft.textContent = fmt(progress.value); });
+  progress?.addEventListener('change', ()=>{ mediaEl.currentTime = parseFloat(progress.value); dragging = false; updateTimeUI(); });
+
+  volume?.addEventListener('input', ()=>{ mediaEl.volume = parseFloat(volume.value); });
+
+  rewindBtn?.addEventListener('click', ()=>{ mediaEl.currentTime = Math.max(0, mediaEl.currentTime - 5); });
+  forwardBtn?.addEventListener('click', ()=>{ mediaEl.currentTime = Math.min(mediaEl.duration || Infinity, mediaEl.currentTime + 5); });
+
+  fullscreenBtn?.addEventListener('click', async ()=>{
+    try{
+      if(document.fullscreenElement) await document.exitFullscreen();
+      else await document.documentElement.requestFullscreen();
+    }catch(e){console.warn(e)}
+  });
+
+  // HLS helper
+  window.streamSnifferLoadSource = function(url){
+    if(window.Hls && url.endsWith('.m3u8')){
+      try{ if(window.hlsInstance) window.hlsInstance.destroy(); window.hlsInstance = new Hls(); window.hlsInstance.attachMedia(mediaEl); window.hlsInstance.on(Hls.Events.MEDIA_ATTACHED, ()=>{ window.hlsInstance.loadSource(url); }); }
+      catch(e){ mediaEl.src = url; }
+    } else { mediaEl.src = url; }
+  }
+
+})();
+// --- END: UI bindings ---
