@@ -2,51 +2,124 @@
 <html>
 <head>
   <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
   <title>Stream Player</title>
   <link rel="stylesheet" href="styles.css" />
+  <style>
+    /* Minimal inline styles to ensure layout works immediately */
+    :root{--bg:#0f1720;--panel:#0b1220;--accent:#16a34a;--muted:#94a3b8;--glass: rgba(255,255,255,0.04)}
+    html,body,#app{height:100%;margin:0;font-family:system-ui,Segoe UI,Roboto,Arial}
+    #player-pane{display:flex;flex-direction:column;height:100%;background:linear-gradient(180deg,var(--bg),#071826);color:#e6eef6}
+    .player-header{display:flex;align-items:center;justify-content:space-between;padding:12px 16px;border-bottom:1px solid rgba(255,255,255,0.03);gap:12px}
+    .title-wrap{display:flex;align-items:center;gap:12px}
+    .title-icon{width:40px;height:40px;border-radius:8px;background:linear-gradient(135deg,#2dd4bf,#60a5fa);display:flex;align-items:center;justify-content:center;font-weight:700}
+    .title-text{font-size:14px;color:#fff}
+    .header-controls{display:flex;align-items:center;gap:8px}
+    .small{font-size:12px;padding:6px;border-radius:6px;background:var(--glass);border:1px solid rgba(255,255,255,0.03)}
+    .player-main{display:flex;flex:1;flex-direction:column;padding:12px;gap:12px}
+    .media-container{position:relative;flex:1;display:flex;align-items:center;justify-content:center;border-radius:12px;overflow:hidden;background:#000}
+    video{width:100%;height:100%;object-fit:contain;background:#000}
+    .big-play{position:absolute;inset:auto 0 0 0;margin:auto;left:50%;top:50%;transform:translate(-50%,-50%);background:transparent;border:0;display:flex;align-items:center;justify-content:center;cursor:pointer;opacity:.95}
+    .controls-panel{display:flex;align-items:center;justify-content:space-between;gap:12px}
+    .actions-left,.actions-right{display:flex;align-items:center;gap:8px}
+    .actions-center{flex:1;display:flex;flex-direction:column;align-items:center;gap:8px}
+    .progress-row{display:flex;align-items:center;gap:8px;width:100%}
+    #progress{flex:1}
+    input[type=range]{width:100%}
+    .play-row{display:flex;align-items:center;gap:8px}
+    .play-big{width:56px;height:56px;border-radius:50%;background:linear-gradient(180deg,#3b82f6,#06b6d4);border:none;color:#fff;font-size:20px;display:flex;align-items:center;justify-content:center;cursor:pointer}
+    .icon,.ctrl{padding:8px 10px;border-radius:8px;border:0;background:var(--glass);color:#e6eef6;cursor:pointer}
+    .playlist-footer{padding:12px;border-top:1px solid rgba(255,255,255,0.03);display:flex;flex-direction:column;gap:8px}
+    .playlist-tools{display:flex;gap:8px;align-items:center}
+    #playlist{display:flex;flex-direction:column;gap:6px;max-height:220px;overflow:auto;padding-top:8px}
+    .playlist-item{padding:8px;border-radius:8px;background:rgba(255,255,255,0.02);display:flex;align-items:center;gap:8px;justify-content:space-between}
+    .playlist-item .meta{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+    @media (max-width:800px){.title-text{display:none}.play-big{width:48px;height:48px}}
+  </style>
 </head>
 <body>
   <div id="app">
-    <div id="player-pane">
-      <div id="player-controls" class="controls-row">
-        <label>当前: <span id="currentTitle">（空）</span></label>
-        <div style="flex:1"></div>
-        <label class="small">Loop:
-          <select id="loopMode" class="small">
-            <option value="none">无</option>
-            <option value="all">全部循环</option>
-            <option value="one">单曲循环</option>
-          </select>
-        </label>
-        <button id="shuffleBtn" class="small">Shuffle: 关</button>
-      </div>
+    <div id="player-pane" class="modern-player">
+      <header class="player-header">
+        <div class="title-wrap">
+          <div class="title-icon" aria-hidden="true">▶</div>
+          <div class="title-text">当前: <span id="currentTitle">（空）</span></div>
+        </div>
+        <div class="header-controls">
+          <label class="small">Loop
+            <select id="loopMode" class="small">
+              <option value="none">无</option>
+              <option value="all">全部循环</option>
+              <option value="one">单曲循环</option>
+            </select>
+          </label>
+          <button id="shuffleBtn" class="small">Shuffle: 关</button>
+        </div>
+      </header>
 
-      <div id="media-container" style="flex:1; display:flex; align-items:center; justify-content:center;">
-        <video id="mediaElement" controls style="max-width:100%; max-height:80vh; background:black;"></video>
-      </div>
+      <main class="player-main">
+        <div id="media-container" class="media-container">
+          <video id="mediaElement" controls playsinline muted></video>
 
-      <div id="player-actions" class="controls-row">
-        <button id="prevBtn" class="small">上一曲</button>
-        <button id="nextBtn" class="small">下一曲</button>
-        <button id="clearBtn" class="small">清空列表</button>
+          <!-- Big overlay play for empty / clickable area -->
+          <button id="bigPlay" class="big-play" aria-label="Play">
+            <svg viewBox="0 0 24 24" width="64" height="64" fill="white" aria-hidden="true"><path d="M8 5v14l11-7z"/></svg>
+          </button>
+        </div>
 
-        <div style="flex:1"></div>
+        <section class="controls-panel">
+          <div class="actions-left">
+            <button id="prevBtn" class="ctrl">上一曲</button>
+            <button id="nextBtn" class="ctrl">下一曲</button>
+            <button id="clearBtn" class="ctrl">清空</button>
+          </div>
 
-        <input id="importFile" class="file-input" type="file" accept="application/json" />
-        <button id="importBtn" class="small">导入 JSON</button>
-        <button id="exportBtn" class="small">导出 JSON</button>
+          <div class="actions-center">
+            <div class="progress-row">
+              <span id="time-left" class="time">00:00</span>
+              <input id="progress" type="range" min="0" step="any" value="0">
+              <span id="time-right" class="time">00:00</span>
+            </div>
 
-        <input id="playlistNameInput" placeholder="播放列表名称" style="padding:6px;border-radius:6px;border:1px solid #ccc" />
-        <button id="saveNamedBtn" class="small">保存</button>
-        <select id="namedSelect" class="small"></select>
-        <button id="loadNamedBtn" class="small">载入</button>
-        <button id="deleteNamedBtn" class="small">删除</button>
-      </div>
-    </div>
+            <div class="play-row">
+              <button id="rewindBtn" class="icon">⏪</button>
+              <button id="playToggle" class="play-big">▶</button>
+              <button id="forwardBtn" class="icon">⏩</button>
+            </div>
+          </div>
 
-    <div id="playlist-pane">
-      <h3>播放列表（可拖拽排序）</h3>
-      <div id="playlist"></div>
+          <div class="actions-right">
+            <div class="file-tools">
+              <input id="importFile" class="file-input" type="file" accept="application/json" />
+              <button id="importBtn" class="ctrl">导入</button>
+              <button id="exportBtn" class="ctrl">导出</button>
+            </div>
+
+            <div class="volume-wrap">
+              <label class="small">音量</label>
+              <input id="volume" type="range" min="0" max="1" step="0.01" value="1">
+            </div>
+
+            <button id="fullscreenBtn" class="ctrl">⤢</button>
+          </div>
+        </section>
+
+      </main>
+
+      <footer class="playlist-footer">
+        <div class="playlist-tools">
+          <input id="playlistNameInput" placeholder="播放列表名称" />
+          <button id="saveNamedBtn" class="ctrl">保存</button>
+          <select id="namedSelect"></select>
+          <button id="loadNamedBtn" class="ctrl">载入</button>
+          <button id="deleteNamedBtn" class="ctrl">删除</button>
+        </div>
+
+        <div id="playlist-pane">
+          <h3>播放列表（可拖拽排序）</h3>
+          <div id="playlist" class="playlist"></div>
+        </div>
+      </footer>
     </div>
   </div>
 
