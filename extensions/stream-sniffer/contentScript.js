@@ -1,8 +1,23 @@
-// 内容脚本：发现 <video> 和 <audio> 元素并为每个插入一个 + 按钮（增强版，使用自定义图标）
+// content script: enhanced sniffing + inject page script for MSE/XHR/fetch monitoring
 (function () {
   const BTN_CLASS = 'stream-sniffer-add-btn';
   const TOOLTIP_CLASS = 'stream-sniffer-tooltip';
 
+  // inject page script (for monkey-patching fetch/XHR/MediaSource in page context)
+  function injectPageScript() {
+    try {
+      const s = document.createElement('script');
+      s.src = chrome.runtime.getURL('page-inject.js');
+      s.onload = () => s.remove();
+      (document.head || document.documentElement).appendChild(s);
+    } catch (e) {
+      console.warn('failed to inject page script', e);
+    }
+  }
+
+  injectPageScript();
+
+  // create + button with SVG icon
   function createAddButton(targetEl) {
     if (targetEl.dataset.snifferAttached) return;
     targetEl.dataset.snifferAttached = '1';
@@ -17,7 +32,6 @@
     btn.className = BTN_CLASS;
     btn.style.pointerEvents = 'auto';
 
-    // 使用扩展内的 SVG 图标
     const img = document.createElement('img');
     img.src = chrome.runtime.getURL('icons/icon.svg');
     img.alt = '+';
@@ -74,7 +88,6 @@
       };
       chrome.runtime.sendMessage({type: 'ADD_MEDIA', item}, (resp) => {
         if (resp && resp.ok) {
-          // 临时显示对勾，之后恢复图标
           btn.textContent = '✓';
           setTimeout(()=>{ btn.innerHTML = ''; btn.appendChild(img); }, 1000);
         } else if (resp && resp.reason === 'duplicate') {
@@ -134,13 +147,12 @@
   });
   pageMo.observe(document.documentElement, {childList: true, subtree: true});
 
-  // 快捷键：当焦点在 video/audio 上，按 Ctrl+Shift+A 会把当前媒体加入播放列表
+  // Hotkey: Ctrl+Shift+A to add focused media
   window.addEventListener('keydown', (e) => {
     if (e.ctrlKey && e.shiftKey && e.code === 'KeyA') {
       const focused = document.activeElement;
       if (focused && (focused.tagName === 'VIDEO' || focused.tagName === 'AUDIO')) {
         e.preventDefault();
-        // 复用上面逻辑：触发添加
         const el = focused;
         let src = el.currentSrc || el.src;
         if ((!src || src === '') && el.querySelector) {
@@ -162,9 +174,87 @@
           time: Date.now()
         };
         chrome.runtime.sendMessage({type: 'ADD_MEDIA', item}, (resp) => {
-          // 轻微提示（控制台）
           console.log('Stream Sniffer: added via hotkey', resp);
         });
+      }
+    }
+  }, false);
+
+  // --- New: handle media candidates from background via webRequest ---
+  chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
+    if (!msg) return;
+    if (msg.type === 'STREAM_SNIFFER_MEDIA_CANDIDATE') {
+      const cand = msg.candidate;
+      // Try to match to a media element on the page
+      const matched = matchCandidateToMediaElement(cand);
+      if (matched) {
+        const item = {
+          src: matched.src || cand.url,
+          type: matched.type || 'video',
+          title: document.title || window.location.hostname,
+          pageUrl: location.href,
+          time: Date.now()
+        };
+        chrome.runtime.sendMessage({type: 'ADD_MEDIA', item});
+      } else {
+        // If no element matched, still offer the raw URL to user via small console/log
+        console.log('Stream Sniffer discovered media candidate:', cand.url);
+        // Optionally we could surface a small UI prompt to let user add
+      }
+    }
+  });
+
+  function matchCandidateToMediaElement(cand) {
+    const vids = Array.from(document.querySelectorAll('video, audio'));
+    vids.sort((a,b) => (scoreElement(b) - scoreElement(a)));
+    for (const el of vids) {
+      const srcs = new Set();
+      if (el.currentSrc) srcs.add(el.currentSrc);
+      if (el.src) srcs.add(el.src);
+      const sources = el.querySelectorAll && el.querySelectorAll('source');
+      if (sources) for (const s of sources) if (s.src) srcs.add(s.src);
+
+      for (const s of srcs) {
+        if (!s) continue;
+        if (s === cand.url) return { el, src: s, type: el.tagName.toLowerCase() };
+        try {
+          if (cand.url.includes(s) || s.includes(cand.url) || (new URL(s, location.href).href === cand.url)) {
+            return { el, src: s, type: el.tagName.toLowerCase() };
+          }
+        } catch (e){}
+      }
+
+      // resource timing heuristic
+      const perf = performance.getEntriesByType('resource').find(r => r.name && cand.url && r.name.includes(cand.url));
+      if (perf) return { el, src: el.currentSrc || el.src || cand.url, type: el.tagName.toLowerCase() };
+    }
+    return null;
+  }
+
+  function scoreElement(el) {
+    try {
+      const r = el.getBoundingClientRect();
+      const area = (r.width || 0) * (r.height || 0);
+      const inView = r.bottom > 0 && r.right > 0 && r.left < (innerWidth || document.documentElement.clientWidth) && r.top < (innerHeight || document.documentElement.clientHeight);
+      const playing = !el.paused;
+      return (inView ? 4 : 0) + (area > 30000 ? 2 : 0) + (playing ? 8 : 0);
+    } catch(e) { return 0; }
+  }
+
+  // --- New: listen to page messages from injected script (MSE/fetch/XHR hooks)
+  window.addEventListener('message', (ev) => {
+    if (!ev.data) return;
+    const d = ev.data;
+    if (d && d.type === 'STREAM_SNIPPER_SEGMENT') {
+      // Received a segment or playlist fetch observed in page
+      const url = d.url;
+      // Try to match to elements
+      const matched = matchCandidateToMediaElement({ url });
+      if (matched) {
+        const item = { src: matched.src || url, type: matched.type || 'video', title: document.title || window.location.hostname, pageUrl: location.href, time: Date.now() };
+        chrome.runtime.sendMessage({type: 'ADD_MEDIA', item});
+      } else {
+        console.log('page-inject reported media fetch:', url);
       }
     }
   }, false);

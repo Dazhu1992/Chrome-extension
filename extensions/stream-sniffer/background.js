@@ -42,3 +42,42 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
     return true;
   }
 });
+
+// --- New: webRequest-based media detection to discover streams more reliably ---
+const MEDIA_CONTENT_TYPES = [
+  /^video\//i,
+  /^audio\//i,
+  /application\/vnd\.apple\.mpegurl/i,
+  /application\/x-mpegurl/i,
+  /application\/dash\+xml/i
+];
+const MEDIA_EXTS = /\.(m3u8|mpd|m4s|ts|mp4|m4v|webm|m3u|mkv|m4a|aac|mp3|wav)(?:[\?#].*)?$/i;
+
+function extractContentType(responseHeaders) {
+  if (!responseHeaders) return null;
+  for (const h of responseHeaders) {
+    if (h && h.name && h.name.toLowerCase() === 'content-type') {
+      return h.value || null;
+    }
+  }
+  return null;
+}
+
+chrome.webRequest.onResponseStarted.addListener((details) => {
+  try {
+    const { tabId, frameId, url, responseHeaders } = details;
+    if (tabId < 0) return; // ignore background requests
+
+    const contentType = extractContentType(responseHeaders);
+    const isMediaByType = contentType && MEDIA_CONTENT_TYPES.some(rx => rx.test(contentType));
+    const isMediaByExt = MEDIA_EXTS.test(url);
+
+    if (isMediaByType || isMediaByExt) {
+      const candidate = { url, contentType, tabId, frameId, time: Date.now() };
+      // forward candidate to content script in that tab
+      chrome.tabs.sendMessage(tabId, { type: 'STREAM_SNIFFER_MEDIA_CANDIDATE', candidate }, () => { /* ignore errors */ });
+    }
+  } catch (e) {
+    console.error('stream-sniffer webRequest error', e);
+  }
+}, { urls: ["<all_urls>"] }, ["responseHeaders"]);
